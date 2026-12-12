@@ -65,3 +65,7 @@ No install, no server, no build step: open `index.html` in Chrome or Edge.
 - Chrome/Edge remember the map folder between sessions. After a browser restart, click **Reconnect** once (the browser asks for permission again). Other browsers fall back to picking the folder each session.
 - Saves live in the browser profile. Clearing site data deletes them, so use **Export** for backups.
 - Map packs are not included and are git-ignored.
+
+## License
+
+[MIT](LICENSE) – free to use, copy, modify and share, including commercially. Map packs you load are covered by their own licenses.
