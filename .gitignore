@@ -1,0 +1,13 @@
+# map packs are licensed content – keep them out of the repo
+*.zip
+*.dd2vtt
+*.uvtt
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.mp4
+*.webm
+*.tablemap.json
+.DS_Store
+Thumbs.db

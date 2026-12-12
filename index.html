@@ -1,0 +1,1008 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>DnD Dashboard – DM</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:#111;color:#ddd;font:13px system-ui,sans-serif;display:grid;grid-template:auto 1fr/270px 1fr;height:100vh;user-select:none}
+button,input,select{background:#333;color:#ddd;border:1px solid #555;border-radius:4px;padding:3px 8px;font:inherit}
+button:hover{background:#444} button.on{background:#8c4;color:#000} button.warn.on{background:#d44;color:#fff}
+#bar{grid-column:1/3;display:flex;flex-wrap:wrap;gap:6px;padding:6px;background:#222;align-items:center;border-bottom:1px solid #333}
+.sep{width:1px;height:20px;background:#555;margin:0 4px}
+#side{background:#1a1a1a;overflow-y:auto;border-right:1px solid #333;display:flex;flex-direction:column}
+details{border-bottom:1px solid #333;padding:6px 8px} summary{cursor:pointer;font-weight:600;color:#fc3;margin-bottom:4px}
+.row{display:flex;gap:4px;align-items:center;margin:4px 0;flex-wrap:wrap} .row>select,.row>input[type=text]{flex:1;min-width:0}
+.fx{display:grid;grid-template-columns:80px 1fr 28px;gap:4px;align-items:center;margin:2px 0} .fx span:last-child{text-align:right;color:#888}
+input[type=range]{padding:0}
+#maps{list-style:none;margin:4px 0;padding:0;max-height:55vh;overflow-y:auto}
+#maps li{padding:3px 6px;border-radius:4px;cursor:pointer;display:flex;gap:6px;white-space:nowrap;overflow:hidden}
+#maps li.map{padding-left:18px} #maps li.map:hover{background:#2a2a2a} #maps li.cur{background:#354a22}
+#maps li.chapter{color:#fc3;font-weight:600;margin-top:4px} #maps li.chapter:hover{background:#2a2a2a}
+#maps li.loc{color:#999;font-size:12px;padding-left:12px;cursor:default;margin-top:2px}
+#maps .nm{flex:1;overflow:hidden;text-overflow:ellipsis} #maps .tags{color:#888} #maps .dot{color:#8c4}
+#maps .empty{color:#777;cursor:default}
+.tools button{padding:3px 6px} .sw{width:22px;height:22px;padding:0;border:2px solid #555} .sw.on{border-color:#fff;outline:2px solid #fc3}
+.presets{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0} .presets button{padding:2px 6px;font-size:12px}
+#status{margin-top:auto;padding:6px 8px;color:#888;font-size:12px;border-top:1px solid #333}
+#wrap{position:relative}
+#c{position:absolute;inset:0;width:100%;height:100%;cursor:none}
+#hint{position:absolute;inset:0;display:grid;place-items:center;color:#777;pointer-events:none;text-align:center;line-height:1.8}
+</style></head><body>
+<div id="bar">
+  <button id="openP">Open player window</button>
+  <button id="blackT" class="warn">Blackout (B)</button>
+  <span class="sep"></span>
+  <button id="tReveal" class="on">Reveal (1)</button><button id="tHide">Hide (2)</button><button id="tPan" title="Drag to move the TV view, click to center it there">Move view (3)</button>
+  Brush <input id="brush" type="range" min="5" max="300" value="60" title="Brush size: , and . (or [ ]) or Alt+wheel"><span id="brushV" style="min-width:26px;color:#aaa"></span>
+  <button id="shRound" title="Round soft brush (S cycles)">●</button><button id="shSquare" title="Square hard brush (S cycles)">■</button><button id="shCell" title="Reveal/hide whole grid squares – click a square (S cycles)">▦ Cell</button>
+  <button id="revealAll">Reveal all</button><button id="hideAll">Hide all</button><button id="fogT" class="on">Fog (F)</button>
+  <span class="sep"></span>
+  Map <button id="mrotL" title="Rotate map left (Q)">⟲</button><button id="mrotR" title="Rotate map right (E)">⟳</button>
+  <button id="autoFit" title="Pick the orientation that fills the TV best (A)">Auto-fit (A)</button><button id="fillB" title="Zoom so the map fills the whole TV (crops edges)">Fill</button>
+  Table <button id="rot" title="Rotate everything for where the players sit">0° (R)</button>
+  Zoom <button id="zOut">−</button><button id="zIn">+</button><button id="zFit">Fit</button>
+  <span class="sep"></span>
+  <button id="gridT">Grid (G)</button> <input id="gridS" type="number" value="70" min="5" style="width:58px" title="Grid size (map px)">
+  <input id="gridX" type="number" value="0" style="width:48px" title="Offset X"><input id="gridY" type="number" value="0" style="width:48px" title="Offset Y">
+  <input id="gridCols" type="number" min="1" step="1" placeholder="sq." style="width:52px" title="Squares across the map – sets the grid size"><button id="gridDetect" title="Find the printed grid on the map automatically">Detect grid</button>
+  <span id="vid" hidden><span class="sep"></span><button id="play">Pause (Space)</button><button id="mute">Unmute</button></span>
+</div>
+
+<div id="side">
+  <details open><summary>Campaign</summary>
+    <div class="row"><select id="campSel"></select></div>
+    <div class="row"><button id="campNew">New</button><button id="campDel">Delete</button><button id="campExp">Export</button><button id="campImp">Import</button></div>
+    <div class="row"><span id="folderName" style="flex:1;color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">No folder</span>
+      <button id="pickDir">Folder…</button><button id="reconnect" hidden class="on">Reconnect</button></div>
+    <input type="file" id="dirIn" webkitdirectory multiple hidden><input type="file" id="impIn" accept=".json" hidden>
+  </details>
+  <details open><summary>Maps <span style="color:#777;font-weight:400">(PgUp/PgDn)</span></summary>
+    <div class="row"><input type="text" id="filter" placeholder="Filter…"></div>
+    <div class="row"><button id="todDay" title="Prefer day versions">☀ Day</button><button id="todNight" title="Prefer night versions (N toggles)">☾ Night (N)</button>
+      <span class="sep"></span><button id="pgGrid" title="Prefer versions with a printed grid">Grid</button><button id="pgNone" title="Prefer gridless versions">Gridless</button></div>
+    <ul id="maps"></ul>
+    <div class="row"><select id="variantSel" title="All versions of the current map"></select></div>
+  </details>
+  <details open><summary>Draw &amp; tokens</summary>
+    <div class="row tools">
+      <button id="d_pen" title="Freehand pen (4)">✎ Pen</button><button id="d_arrow" title="Arrow – drag from start to end (5)">➜ Arrow</button><button id="d_text" title="Click to add text, click text to edit (6)">T Text</button>
+      <button id="d_token" title="Click to place a token, drag tokens to move them, double-click = defeated (7)">● Token</button><button id="d_move" title="Drag any drawing, text or token (8)">✥ Move</button><button id="d_erase" title="Click or drag over items to delete them (9)">⌫ Erase</button>
+    </div>
+    <div class="row" id="annColors"></div>
+    <div class="fx"><span>Line / text</span><input type="range" id="annW" min="1" max="10" value="3" title=", and . change this while drawing"><span></span></div>
+    <div class="row">Token <select id="tokSize" title="Token size in grid squares"><option value="0.7">Small</option><option value="1" selected>Medium</option><option value="2">Large (2×2)</option><option value="3">Huge (3×3)</option><option value="4">Gargantuan</option></select>
+      label <input type="text" id="tokPrefix" placeholder="e.g. G" maxlength="3" style="width:48px" title="Prefix for token numbers: G → G1, G2…"></div>
+    <div class="row"><button id="annTV" class="on" title="Show drawings and tokens on the TV (D)">Show on TV (D)</button><button id="annUndo" title="Undo last drawing change (Ctrl+Z)">Undo</button>
+      <button id="annClearDraw">Clear drawings</button><button id="annClearTok">Clear tokens</button></div>
+  </details>
+  <details open><summary>Weather &amp; mood</summary>
+    <div class="presets" id="presets"></div>
+    <div id="fxRows"></div>
+    <div class="row">Mood <select id="mood"></select></div>
+    <div class="fx"><span>Strength</span><input type="range" id="moodI" min="0" max="100"><span id="moodIv"></span></div>
+  </details>
+  <div id="status">No campaign</div>
+</div>
+
+<div id="wrap"><canvas id="c"></canvas>
+  <div id="hint">Create a campaign and choose a map folder (or drop a single image / video here).<br>
+  Click <b>Open player window</b>, drag it to the TV, double-click it for fullscreen.<br>
+  Wheel = zoom TV view · Right-drag / Move tool / arrows = pan TV view</div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const MEDIA_RE = /\.(png|jpe?g|webp|gif|avif|bmp|mp4|webm|m4v|mov)$/i, VIDEO_RE = /\.(mp4|webm|m4v|mov)$/i;
+const c = $('c'), ctx = c.getContext('2d');
+const fog = document.createElement('canvas'), fctx = fog.getContext('2d');
+let media = null, mediaURL = null, mw = 0, mh = 0, isVideo = false;
+let tool = 'reveal', fogOn = true, grid = false, blackout = false;
+const view = { cx: 0, cy: 0, zoom: 1, rot: 0, mrot: 0 };   // rot = table (per campaign), mrot = map (per map)
+let pw = null, pc = null, pctx = null, dm = { W: 1, H: 1, r: 0, s: 1 }, mouse = null, drag = null;
+let camp = null, maps = [], mapByKey = new Map(), currentKey = null, currentVariant = null, savedSet = new Set(), dirty = false, collapsed = new Set();
+const status = t => $('status').textContent = t;
+
+// ================= effects config =================
+const WEATHER = [['rain', 'Rain'], ['snow', 'Snow'], ['mist', 'Mist / fog'], ['embers', 'Embers / ash'], ['fireflies', 'Fireflies'], ['lightning', 'Lightning']];
+const FX0 = { rain: 0, snow: 0, mist: 0, embers: 0, fireflies: 0, lightning: 0, wind: 20, mood: 'none', moodI: 60 };
+const MOODS = {
+  none: { label: 'None' },
+  night: { label: 'Night', c: '#2c3c78', vig: .5 },
+  dusk: { label: 'Dusk', c: '#d0805a', vig: .2 },
+  torch: { label: 'Torchlight', c: '#ffa860', vig: .8, inner: .22, flicker: true },
+  blood: { label: 'Blood moon', c: '#c02020', vig: .45 },
+  eerie: { label: 'Eerie', c: '#70d090', vig: .55 },
+  underwater: { label: 'Underwater', c: '#2a90a8', vig: .4 },
+  fey: { label: 'Feywild', c: '#b070ff', op: 'screen', k: .35, vig: .15 },
+  darkness: { label: 'Darkness', vig: 1, inner: .12 },
+};
+const PRESETS = {
+  Clear: {}, Rain: { rain: 50, mist: 15, mood: 'dusk', moodI: 30 },
+  Storm: { rain: 90, lightning: 50, mist: 25, wind: 45, mood: 'night', moodI: 55 },
+  Snowfall: { snow: 40, wind: 10 }, Blizzard: { snow: 95, mist: 45, wind: 70, mood: 'night', moodI: 25 },
+  Spooky: { mist: 60, fireflies: 15, mood: 'eerie', moodI: 60 }, Cave: { embers: 12, mood: 'torch', moodI: 75 },
+  Inferno: { embers: 90, mist: 20, wind: -10, mood: 'blood', moodI: 50 }, Night: { fireflies: 30, mood: 'night', moodI: 70 },
+  Underwater: { mist: 35, mood: 'underwater', moodI: 65 }, Fey: { fireflies: 50, mist: 20, mood: 'fey', moodI: 70 },
+};
+let fx = { ...FX0 };
+
+// build effects UI
+for (const [k, label] of [...WEATHER, ['wind', 'Wind']]) {
+  const d = document.createElement('div'); d.className = 'fx';
+  d.innerHTML = `<span>${label}</span><input type="range" id="fx_${k}" min="${k === 'wind' ? -100 : 0}" max="100"><span id="fxv_${k}"></span>`;
+  $('fxRows').appendChild(d);
+  d.querySelector('input').oninput = e => { fx[k] = +e.target.value; $('fxv_' + k).textContent = fx[k]; dirty = true; };
+}
+for (const [k, m] of Object.entries(MOODS)) $('mood').add(new Option(m.label, k));
+$('mood').onchange = e => { fx.mood = e.target.value; dirty = true; };
+$('moodI').oninput = e => { fx.moodI = +e.target.value; $('moodIv').textContent = fx.moodI; dirty = true; };
+for (const [name, p] of Object.entries(PRESETS)) {
+  const b = document.createElement('button'); b.textContent = name;
+  b.onclick = () => { fx = { ...FX0, ...p }; syncUI(); dirty = true; }; $('presets').appendChild(b);
+}
+
+// ================= particles =================
+const P = { rain: [], snow: [], embers: [], fireflies: [], mist: [] };
+let T = 0, lastT = 0, flash = 0, flash2 = 0;
+const R = Math.random;
+function ensure(arr, n, make) { n = Math.round(n); while (arr.length < n) arr.push(make()); arr.length = n; }
+function step(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); if (dt < 0.002) return; lastT = now; T += dt;
+  const wind = fx.wind / 100;
+  ensure(P.rain, fx.rain * 7, () => ({ x: R(), y: R(), v: 1.2 + R() * .8, l: .02 + R() * .025 }));
+  ensure(P.snow, fx.snow * 5, () => ({ x: R(), y: R(), v: .04 + R() * .08, ph: R() * 7, s: .0015 + R() * .003 }));
+  ensure(P.embers, fx.embers * 1.5, () => ({ x: R(), y: R(), v: .04 + R() * .12, ph: R() * 7, s: .0012 + R() * .003 }));
+  ensure(P.fireflies, fx.fireflies * .8, () => ({ x: R(), y: R(), vx: 0, vy: 0, ph: R() * 7 }));
+  ensure(P.mist, fx.mist ? 16 : 0, () => ({ x: R(), y: R(), r: .2 + R() * .3, a: .5 + R() * .5, v: .5 + R() }));
+  const wrapX = p => p.x = ((p.x % 1.1) + 1.1) % 1.1 - .05;
+  for (const p of P.rain) { p.y += p.v * dt; p.x += wind * p.v * .5 * dt; if (p.y > 1.05) { p.y = -.05; p.x = R(); } wrapX(p); }
+  for (const p of P.snow) { p.y += p.v * dt; p.x += (Math.sin(T * 1.2 + p.ph) * .015 + wind * .1) * dt; if (p.y > 1.02) { p.y = -.02; p.x = R(); } wrapX(p); }
+  for (const p of P.embers) { p.y -= p.v * dt; p.x += (Math.sin(T * 2 + p.ph) * .03 + wind * .05) * dt; if (p.y < -.02) { p.y = 1.02; p.x = R(); } wrapX(p); }
+  for (const p of P.fireflies) {
+    p.vx = (p.vx + (R() - .5) * dt * .3) * .98; p.vy = (p.vy + (R() - .5) * dt * .3) * .98;
+    p.x += p.vx * dt; p.y += p.vy * dt; if (p.x < 0 || p.x > 1) p.vx *= -1; if (p.y < 0 || p.y > 1) p.vy *= -1;
+  }
+  for (const p of P.mist) { p.x += (.006 + wind * .025) * p.v * dt; p.y += Math.sin(T * .1 + p.r * 9) * .002 * dt; p.x = ((p.x + .4) % 1.8 + 1.8) % 1.8 - .4; }
+  if (fx.lightning && R() < dt * fx.lightning / 100 * .25) { flash = 1; if (R() < .6) flash2 = T + .12 + R() * .1; }
+  if (flash2 && T > flash2) { flash = .8; flash2 = 0; }
+  flash = Math.max(0, flash - dt * 4);
+}
+// drawn under fog (in a screen-space rect x0,y0,w,h)
+function renderFx(g, x0, y0, w, h) {
+  const u = Math.min(w, h), m = MOODS[fx.mood] || {}, mi = fx.moodI / 100;
+  g.beginPath(); g.rect(x0, y0, w, h); g.clip();
+  if (m.c && mi) {
+    let a = mi * (m.k || 1); if (m.flicker) a *= .88 + .12 * Math.sin(T * 9) * Math.sin(T * 5.3);
+    g.globalCompositeOperation = m.op || 'multiply'; g.globalAlpha = a; g.fillStyle = m.c; g.fillRect(x0, y0, w, h);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  }
+  const ma = fx.mist / 100 * .4;
+  for (const p of P.mist) {
+    const X = x0 + p.x * w, Y = y0 + p.y * h, r = p.r * u * 1.6, gr = g.createRadialGradient(X, Y, 0, X, Y, r);
+    gr.addColorStop(0, `rgba(215,220,228,${ma * p.a})`); gr.addColorStop(1, 'rgba(215,220,228,0)');
+    g.fillStyle = gr; g.fillRect(X - r, Y - r, r * 2, r * 2);
+  }
+  if (P.rain.length) {
+    const dx = fx.wind / 100 * .5; g.beginPath();
+    for (const p of P.rain) { const X = x0 + p.x * w, Y = y0 + p.y * h; g.moveTo(X, Y); g.lineTo(X - dx * p.l * u, Y - p.l * u); }
+    g.strokeStyle = 'rgba(190,210,255,.45)'; g.lineWidth = Math.max(1, u * .0016); g.stroke();
+  }
+  if (P.snow.length) {
+    g.beginPath(); for (const p of P.snow) { const X = x0 + p.x * w, Y = y0 + p.y * h, r = p.s * u; g.moveTo(X + r, Y); g.arc(X, Y, r, 0, 7); }
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.fill();
+  }
+  g.globalCompositeOperation = 'lighter';
+  for (const p of P.embers) {
+    const a = .5 + .5 * Math.sin(T * 6 + p.ph * 3); g.fillStyle = `rgba(255,${110 + 60 * a | 0},40,${a})`;
+    g.beginPath(); g.arc(x0 + p.x * w, y0 + p.y * h, p.s * u, 0, 7); g.fill();
+  }
+  for (const p of P.fireflies) {
+    const a = Math.max(0, Math.sin(T * 1.5 + p.ph)), X = x0 + p.x * w, Y = y0 + p.y * h; if (!a) continue;
+    g.fillStyle = `rgba(200,255,120,${a * .15})`; g.beginPath(); g.arc(X, Y, u * .012, 0, 7); g.fill();
+    g.fillStyle = `rgba(230,255,160,${a * .9})`; g.beginPath(); g.arc(X, Y, u * .0025, 0, 7); g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+// drawn over fog: vignette + lightning
+function renderOverlay(g, x0, y0, w, h) {
+  const m = MOODS[fx.mood] || {}, mi = fx.moodI / 100;
+  if (m.vig && mi) {
+    const cx = x0 + w / 2, cy = y0 + h / 2, u = Math.min(w, h);
+    let inner = (m.inner ?? .3) * u; if (m.flicker) inner *= 1 + .06 * Math.sin(T * 7) * Math.sin(T * 3.1);
+    const gr = g.createRadialGradient(cx, cy, inner, cx, cy, Math.hypot(w, h) / 2);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, `rgba(0,0,0,${m.vig * mi})`);
+    g.fillStyle = gr; g.fillRect(x0, y0, w, h);
+  }
+  if (flash) { g.fillStyle = `rgba(235,240,255,${flash * .6})`; g.fillRect(x0, y0, w, h); }
+}
+
+// ================= storage (IndexedDB) =================
+let db;
+const dbReady = new Promise((res, rej) => {
+  const r = indexedDB.open('tablemap', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('campaigns', { keyPath: 'name' }); r.result.createObjectStore('maps'); };
+  r.onsuccess = () => res(db = r.result); r.onerror = () => rej(r.error);
+});
+const tx = (store, mode, fn) => new Promise((res, rej) => {
+  const t = db.transaction(store, mode), req = fn(t.objectStore(store));
+  t.oncomplete = () => res(req && req.result); t.onerror = () => rej(t.error);
+});
+const range = name => IDBKeyRange.bound(name + '::', name + '::￿');
+const getCampaigns = () => tx('campaigns', 'readonly', s => s.getAll());
+const putCampaign = cp => tx('campaigns', 'readwrite', s => s.put(cp));
+const getMapState = p => tx('maps', 'readonly', s => s.get(camp.name + '::' + p));
+const putMapState = (p, st) => tx('maps', 'readwrite', s => s.put(st, camp.name + '::' + p));
+
+async function refreshCampaigns(select) {
+  const list = await getCampaigns(); $('campSel').innerHTML = '';
+  if (!list.length) $('campSel').add(new Option('— no campaigns —', ''));
+  for (const cp of list) $('campSel').add(new Option(cp.name, cp.name));
+  const want = select ?? localStorage.getItem('tablemap.last');
+  if (want && list.some(x => x.name === want)) { $('campSel').value = want; await selectCampaign(want); }
+  else if (list.length) await selectCampaign(list[0].name);
+}
+async function selectCampaign(name) {
+  await saveCurrent();
+  camp = (await getCampaigns()).find(x => x.name === name); if (!camp) return;
+  localStorage.setItem('tablemap.last', name); $('campSel').value = name;
+  maps = []; mapByKey = new Map(); currentKey = null; view.rot = camp.rot || 0; syncUI(); syncPrefs();
+  savedSet = new Set((await tx('maps', 'readonly', s => s.getAllKeys(range(name)))).map(k => k.slice(name.length + 2)));
+  $('reconnect').hidden = true; $('folderName').textContent = camp.dir ? camp.dir.name : 'No folder';
+  if (camp.dir) {
+    if (await camp.dir.queryPermission({ mode: 'read' }) === 'granted') await scanDir();
+    else { $('reconnect').hidden = false; status('Click Reconnect to re-open the map folder'); }
+  } else status(savedSet.size ? 'Choose the map folder for this campaign' : 'Choose a map folder');
+  renderList();
+}
+
+// ================= zip reading (no extraction: reads the table of contents, inflates single entries on demand) =================
+async function zipEntries(file) {
+  const tailLen = Math.min(file.size, 65557), tailOff = file.size - tailLen;
+  const tail = new DataView(await file.slice(tailOff).arrayBuffer());
+  let eocd = -1;
+  for (let i = tailLen - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('not a zip');
+  let count = tail.getUint16(eocd + 10, true), cdSize = tail.getUint32(eocd + 12, true), cdOff = tail.getUint32(eocd + 16, true);
+  if (cdOff === 0xffffffff || count === 0xffff || cdSize === 0xffffffff) {          // zip64
+    const loc = eocd - 20;
+    if (loc >= 0 && tail.getUint32(loc, true) === 0x07064b50) {
+      const z64off = Number(tail.getBigUint64(loc + 8, true));
+      const z = new DataView(await file.slice(z64off, z64off + 56).arrayBuffer());
+      count = Number(z.getBigUint64(32, true)); cdSize = Number(z.getBigUint64(40, true)); cdOff = Number(z.getBigUint64(48, true));
+    }
+  }
+  const cd = new DataView(await file.slice(cdOff, cdOff + cdSize).arrayBuffer()), out = [];
+  const utf8 = new TextDecoder('utf-8'), latin = new TextDecoder('windows-1252');
+  for (let p = 0; p + 46 <= cd.byteLength && cd.getUint32(p, true) === 0x02014b50;) {
+    const flags = cd.getUint16(p + 8, true), method = cd.getUint16(p + 10, true);
+    let csize = cd.getUint32(p + 20, true), usize = cd.getUint32(p + 24, true), lho = cd.getUint32(p + 42, true);
+    const nl = cd.getUint16(p + 28, true), xl = cd.getUint16(p + 30, true), cl = cd.getUint16(p + 32, true);
+    const name = (flags & 0x800 ? utf8 : latin).decode(new Uint8Array(cd.buffer, p + 46, nl));
+    for (let x = p + 46 + nl; x + 4 <= p + 46 + nl + xl;) {                         // zip64 extra field
+      const id = cd.getUint16(x, true), sz = cd.getUint16(x + 2, true);
+      if (id === 1) { let q = x + 4;
+        if (usize === 0xffffffff) { usize = Number(cd.getBigUint64(q, true)); q += 8; }
+        if (csize === 0xffffffff) { csize = Number(cd.getBigUint64(q, true)); q += 8; }
+        if (lho === 0xffffffff) lho = Number(cd.getBigUint64(q, true));
+      }
+      x += 4 + sz;
+    }
+    out.push({ name, method, csize, usize, lho });
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
+const extOf = n => (n.match(/\.(\w+)$/) || [])[1]?.toLowerCase() || '';
+async function zipRead(file, e) {
+  const lh = new DataView(await file.slice(e.lho, e.lho + 30).arrayBuffer());
+  const start = e.lho + 30 + lh.getUint16(26, true) + lh.getUint16(28, true), raw = file.slice(start, start + e.csize);
+  const type = MIME[extOf(e.name)] || '';
+  if (e.method === 0) return new Blob([raw], { type });
+  if (e.method === 8) return new Blob([await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()], { type });
+  throw new Error('Unsupported zip compression in ' + e.name);
+}
+
+// ================= inventory: group versions of the same map, sort in campaign order =================
+// Chapters in play order. Locations are matched against the folder that contains the map / zip (case-insensitive).
+// Folders not listed here become their own chapter, named after their top-level folder, after these.
+const CAMPAIGN_ORDER = [
+  ['Barovia – overview', ['Barovia']],
+  ['Death House', ['Death House']],
+  ['Village of Barovia', ['Gates of Barovia East', "Bildrath's Mercantile", 'Blood of the Vine Tavern', "Mad Mary's Townhouse", "Barovian Burgomaster's Mansion", 'Church of the Morning Lord']],
+  ['Old Svalich Road & Tser Pool', ['River Ivlis Crossroads', 'Tser Pool Encampment', 'Tser Falls', 'Old Bonegrinder']],
+  ['Vallaki', ['Vallaki East Gate', 'Vallaki Town Square', 'Blue Water Inn', "Burgomaster's Mansion", "St Andral's Church", "Coffin Maker's Shop", "St Andral's Orphanage", 'Vallaki Reformation Center', 'Wachterhaus', 'Arasek Stockyard', 'Lake Zarovich', 'Vistani Camp', "Kasimir's Hovel", "Jeny Greenteeth's Hut"]],
+  ['Wizard of Wines & Yester Hill', ['Wizard of Wines Winery', "Yester Hill - Druid's Circle", 'Yester Hill - Berserker Cairns', 'Yester Hill - Copse of the Gulthias Tree']],
+  ['Krezk', ['Krezk Gate', 'Shrine of the White Sun', 'Abbey of Saint Markovia']],
+  ['Berez & the swamp', ["Swamp's Edge", 'Swamp Encounter', 'Goat Pen', 'Churchyard', "Marina's Monument", 'Ulrich Mansion', 'The Swamp Fane']],
+  ['Svalich Woods & Argynvostholt', ['The Forest Fane', "Van Richten's Tower", 'Werewolf Den', 'Argynvostholt']],
+  ['Mount Ghakis & Amber Temple', ['Tsolenka Pass Gate', 'Tsolenka Pass Bridge', 'Frozen Lake', 'Abandoned Camp', 'The Amber Temple']],
+  ['Castle Ravenloft', ['Main Floor', 'Court of the Count - 1st Floor', 'Rooms of Weeping - 2nd Floor', 'Spires of Ravenloft - 3rd Floor-Roof', 'Larders of Ill Omen - Upper Dungeon', 'Dungeon & Catacombs', 'Castle Ravenloft']],
+];
+const LOC_INDEX = new Map(); CAMPAIGN_ORDER.forEach(([, locs], ci) => locs.forEach((l, li) => LOC_INDEX.set(l.toLowerCase(), [ci, li])));
+// skipped: VTT/Foundry data, transparent layer packs, unedited duplicates, tokens, mac junk
+const SKIP_RE = /transparent|layers|foundry|build by|unedited|__macosx|(^|\/)\._|token/i;
+const DAY_RE = /(^|[^a-z])day([^a-z]|$)/i, NIGHT_RE = /(^|[^a-z])night([^a-z]|$)/i;
+const GRIDLESS_RE = /gridless|no[\s_-]?grid/i, GRID_RE = /(^|[^a-z])grid(ded)?([^a-z]|$)/i;
+const NOISE_RE = /\b(day|night|gridless|gridded|grid|no grid|jpe?g|jpg|webp|png|files?|uvtt|free|watermarked|versions?)\b/gi;
+const clean = s => s.replace(/_/g, ' ').replace(/^\s*\d+\s*[-.]\s*/, '').replace(NOISE_RE, ' ').replace(/[&]/g, ' ').replace(/\(\s*\)/g, '')
+  .replace(/\s+/g, ' ').replace(/^[\s\-–_,]+|[\s\-–_,]+$/g, '').trim();
+
+function addSource(raw, src) {   // src: { dir: 'A/B', container: 'zip name or ""', inner: 'path inside zip or file name', get }
+  const file = src.inner.split('/').pop(), full = [src.dir, src.container, src.inner].filter(Boolean).join('/');
+  if (!MEDIA_RE.test(file) || SKIP_RE.test(full)) return;
+  const dirParts = src.dir ? src.dir.split('/') : [], loc = dirParts.at(-1) || file.replace(/\.\w+$/, '');
+  const ctx = [src.container, ...src.inner.split('/')].join('/');
+  const tod = NIGHT_RE.test(ctx) ? 'Night' : DAY_RE.test(ctx) ? 'Day' : '';
+  const gridV = GRIDLESS_RE.test(ctx) ? 'Gridless' : GRID_RE.test(ctx) ? 'Grid' : '';
+  const base = file.replace(/\.\w+$/, ''), num = parseInt(base) ;
+  const disp = clean(base) || loc, norm = disp.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  let extra = [src.container.replace(/\.zip$/i, ''), ...src.inner.split('/').slice(0, -1)].join(' - ');
+  for (const d of dirParts) extra = extra.split(d).join(' ');
+  extra = [...new Set(clean(extra).replace(/[()]/g, ' ').split(/\s*[-–]+\s*|\s{2,}/).map(t => t.replace(/\b\d+\b/g, '').trim()).filter(t => /[a-z]{2}/i.test(t)))].join(', ');
+  const hit = LOC_INDEX.get(loc.toLowerCase());
+  const chapter = hit ? CAMPAIGN_ORDER[hit[0]][0] : (dirParts[0] || 'Other');
+  const k = src.dir + '::' + norm;
+  let m = raw.get(k);
+  if (!m) raw.set(k, m = { key: k, dir: src.dir, loc, disp, norm, num: isNaN(num) ? 1e9 : num, chapter, ci: hit ? hit[0] : 1e3, li: hit ? hit[1] : 0, variants: [] });
+  if (!isNaN(num)) m.num = Math.min(m.num, num);
+  const ext = extOf(file);
+  m.variants.push({ tod, grid: gridV, ext, extra, name: file, src: full, get: src.get,
+    label: [tod || '–', gridV || '–', ext.toUpperCase(), extra].filter(Boolean).join(' · ') });
+}
+function finishInventory(raw) {
+  let list = [...raw.values()];
+  // merge map packs that sit in a parent folder (e.g. "Castle Ravenloft – all floors.zip") into the matching floor's entry
+  const byNorm = new Map(); for (const m of list) { const k = m.chapter + '|' + m.norm; (byNorm.get(k) || byNorm.set(k, []).get(k)).push(m); }
+  for (const group of byNorm.values()) for (const a of group) for (const b of group)
+    if (a !== b && a.variants.length && b.dir.startsWith(a.dir + '/')) { b.variants.push(...a.variants); a.variants = []; }
+  list = list.filter(m => m.variants.length);
+  const nc = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+  list.sort((a, b) => a.ci - b.ci || nc(a.chapter, b.chapter) || a.li - b.li || nc(a.loc, b.loc) || a.num - b.num || nc(a.disp, b.disp));
+  for (const m of list) m.variants.sort((a, b) => nc(a.label, b.label));
+  return list;
+}
+async function scanDir(fileList) {   // fileList: array of { path, getFile } (from folder picker or fallback input)
+  status('Scanning folder…');
+  if (!fileList) {
+    fileList = [];
+    const walk = async (dir, pre) => { for await (const [n, h] of dir.entries()) {
+      if (h.kind === 'directory') await walk(h, pre + n + '/'); else fileList.push({ path: pre + n, getFile: () => h.getFile() }); } };
+    await walk(camp.dir, '');
+  }
+  const raw = new Map(), zips = fileList.filter(f => /\.zip$/i.test(f.path));
+  let done = 0, bad = 0;
+  for (const f of fileList) if (!/\.zip$/i.test(f.path)) {
+    const i = f.path.lastIndexOf('/');
+    addSource(raw, { dir: i < 0 ? '' : f.path.slice(0, i), container: '', inner: f.path.slice(i + 1), get: f.getFile });
+  }
+  const queue = [...zips];
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let f; (f = queue.shift());) {
+      const i = f.path.lastIndexOf('/'), dir = i < 0 ? '' : f.path.slice(0, i), zname = f.path.slice(i + 1);
+      try {
+        for (const e of await zipEntries(await f.getFile())) if (!e.name.endsWith('/'))
+          addSource(raw, { dir, container: zname, inner: e.name, get: async () => zipRead(await f.getFile(), e) });
+      } catch { bad++; }
+      if (++done % 10 === 0) status(`Reading zips ${done}/${zips.length}…`);
+    }
+  }));
+  maps = finishInventory(raw); mapByKey = new Map(maps.map(m => [m.key, m]));
+  collapsed = new Set(maps.map(m => m.chapter));
+  status(`${maps.length} maps (${zips.length} zips${bad ? `, ${bad} unreadable` : ''})`); renderList();
+  if (camp?.lastMap && mapByKey.has(camp.lastMap)) openMap(camp.lastMap);
+}
+function pickVariant(m) {
+  const t = camp?.prefTod || 'Day', g = camp?.prefGrid || 'Grid';
+  const score = v => (v.tod === t ? 4 : v.tod ? 0 : 1) + (v.grid === g ? 2 : v.grid ? 0 : 1) + (v.ext === 'webp' ? 0 : .3) - (/economy|compressed/i.test(v.extra) ? .2 : 0);
+  return m.variants.reduce((best, v) => score(v) > score(best) ? v : best, m.variants[0]);
+}
+function renderList() {
+  const q = $('filter').value.toLowerCase().trim(), ul = $('maps'), frag = document.createDocumentFragment();
+  const locCount = new Map(); for (const m of maps) { const s = locCount.get(m.chapter) || new Set(); s.add(m.dir); locCount.set(m.chapter, s); }
+  let lastCh = null, lastDir = null;
+  const add = (cls, text, title) => { const li = document.createElement('li'); li.className = cls; li.textContent = text; if (title) li.title = title; frag.appendChild(li); return li; };
+  for (const m of maps) {
+    if (q && !`${m.disp} ${m.loc} ${m.chapter}`.toLowerCase().includes(q)) continue;
+    const open = q || !collapsed.has(m.chapter);
+    if (m.chapter !== lastCh) {
+      lastCh = m.chapter; lastDir = null;
+      const h = add('chapter', (open ? '▾ ' : '▸ ') + m.chapter); const ch = m.chapter;
+      h.onclick = () => { collapsed.has(ch) ? collapsed.delete(ch) : collapsed.add(ch); renderList(); };
+    }
+    if (!open) continue;
+    if (m.dir !== lastDir) { lastDir = m.dir; if (locCount.get(m.chapter).size > 1) add('loc', m.loc); }
+    const li = document.createElement('li'); li.className = 'map' + (m.key === currentKey ? ' cur' : '');
+    li.innerHTML = '<span class="nm"></span><span class="tags"></span><span class="dot"></span>';
+    const tods = new Set(m.variants.map(v => v.tod));
+    li.children[0].textContent = (m.variants.some(v => VIDEO_RE.test(v.name)) ? '▶ ' : '') + m.disp;
+    li.children[1].textContent = (tods.has('Day') ? '☀' : '') + (tods.has('Night') ? '☾' : '');
+    li.children[2].textContent = savedSet.has(m.key) ? '●' : '';
+    li.title = `${m.dir}\n${m.variants.length} version(s)` + (savedSet.has(m.key) ? '\nsaved fog' : '');
+    li.onclick = () => openMap(m.key); frag.appendChild(li);
+  }
+  ul.innerHTML = ''; ul.appendChild(frag);
+  if (!ul.children.length) ul.innerHTML = `<li class="empty">${maps.length ? 'No match' : 'No maps – choose a folder'}</li>`;
+  renderVariants();
+}
+function renderVariants() {
+  const sel = $('variantSel'), m = mapByKey.get(currentKey); sel.innerHTML = ''; sel.disabled = !m;
+  if (!m) { sel.add(new Option('—', '')); return; }
+  m.variants.forEach((v, i) => { const o = new Option(v.label, i); o.title = v.src; o.selected = v === currentVariant; sel.add(o); });
+}
+function syncPrefs() {
+  const t = camp?.prefTod || 'Day', g = camp?.prefGrid || 'Grid';
+  $('todDay').classList.toggle('on', t === 'Day'); $('todNight').classList.toggle('on', t === 'Night');
+  $('pgGrid').classList.toggle('on', g === 'Grid'); $('pgNone').classList.toggle('on', g === 'Gridless');
+}
+function setPref(k, v) {
+  if (!camp) return; camp[k] = v; putCampaign(camp); syncPrefs();
+  const m = mapByKey.get(currentKey); if (!m) return;
+  const nv = pickVariant(m); if (nv !== currentVariant) { dirty = true; openMap(currentKey, m.variants.indexOf(nv)); }
+}
+$('todDay').onclick = () => setPref('prefTod', 'Day'); $('todNight').onclick = () => setPref('prefTod', 'Night');
+$('pgGrid').onclick = () => setPref('prefGrid', 'Grid'); $('pgNone').onclick = () => setPref('prefGrid', 'Gridless');
+$('variantSel').onchange = e => { if (currentKey && e.target.value !== '') { dirty = true; openMap(currentKey, +e.target.value); } };
+$('filter').oninput = renderList;
+
+// campaign buttons
+$('campSel').onchange = e => e.target.value && selectCampaign(e.target.value);
+$('campNew').onclick = async () => {
+  const name = prompt('Campaign name:')?.trim(); if (!name) return;
+  if ((await getCampaigns()).some(x => x.name === name)) return alert('A campaign with that name already exists.');
+  await putCampaign({ name, dir: null, rot: 0, lastMap: null }); await refreshCampaigns(name); pickFolder();
+};
+$('campDel').onclick = async () => {
+  if (!camp || !confirm(`Delete campaign "${camp.name}" and all its saved fog?`)) return;
+  const n = camp.name; camp = null; currentKey = null;
+  await tx('campaigns', 'readwrite', s => s.delete(n)); await tx('maps', 'readwrite', s => s.delete(range(n)));
+  localStorage.removeItem('tablemap.last'); maps = []; mapByKey = new Map(); renderList(); await refreshCampaigns();
+};
+async function pickFolder() {
+  if (!camp) return alert('Create a campaign first.');
+  if (window.showDirectoryPicker) {
+    try { camp.dir = await showDirectoryPicker({ id: 'tablemap', mode: 'read' }); } catch { return; }
+    await putCampaign(camp); $('folderName').textContent = camp.dir.name; $('reconnect').hidden = true; await scanDir();
+  } else $('dirIn').click();      // fallback: folder must be re-picked each session
+}
+$('pickDir').onclick = pickFolder;
+$('reconnect').onclick = async () => {
+  if (await camp.dir.requestPermission({ mode: 'read' }) === 'granted') { $('reconnect').hidden = true; await scanDir(); }
+};
+$('dirIn').onchange = e => {
+  const all = [...e.target.files];
+  $('folderName').textContent = (all[0]?.webkitRelativePath.split('/')[0] || '?') + ' (session only)';
+  scanDir(all.map(f => ({ path: f.webkitRelativePath.split('/').slice(1).join('/'), getFile: async () => f })));
+};
+// export / import
+const blobToURL = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+$('campExp').onclick = async () => {
+  if (!camp) return; await saveCurrent(); status('Exporting…');
+  const keys = await tx('maps', 'readonly', s => s.getAllKeys(range(camp.name))), maps = {};
+  for (const k of keys) { const st = await tx('maps', 'readonly', s => s.get(k)); maps[k.slice(camp.name.length + 2)] = { ...st, fog: st.fog ? await blobToURL(st.fog) : null }; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ tablemap: 1, name: camp.name, rot: camp.rot, lastMap: camp.lastMap, maps })], { type: 'application/json' }));
+  a.download = camp.name.replace(/[^\w\- ]+/g, '_') + '.tablemap.json'; a.click(); status('Exported');
+};
+$('campImp').onclick = () => $('impIn').click();
+$('impIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  let data; try { data = JSON.parse(await f.text()); } catch { return alert('Not a valid file'); }
+  if (!data.tablemap) return alert('Not a Table Map campaign file');
+  const names = (await getCampaigns()).map(x => x.name); let name = data.name;
+  while (names.includes(name)) { name = prompt(`"${name}" already exists. Import as:`, name + ' (2)')?.trim(); if (!name) return; }
+  await putCampaign({ name, dir: null, rot: data.rot || 0, lastMap: data.lastMap });
+  for (const [p, st] of Object.entries(data.maps || {})) {
+    if (st.fog) st.fog = await (await fetch(st.fog)).blob();
+    await tx('maps', 'readwrite', s => s.put(st, name + '::' + p));
+  }
+  await refreshCampaigns(name); status('Imported – choose the map folder');
+};
+
+// ================= map load / save =================
+const MAX_DIM = 8192, FOG_MAX = 4096;   // huge maps are downscaled for display; fog mask is kept at <= 4096 px
+let fs = 1;                              // fog canvas scale relative to map px
+async function loadMedia(blob, name) {
+  const vid = VIDEO_RE.test(name), url = URL.createObjectURL(blob);
+  let el, w, h;
+  try {
+    if (vid) {
+      el = document.createElement('video'); Object.assign(el, { loop: true, muted: true, playsInline: true, src: url });
+      await new Promise((res, rej) => { el.onloadeddata = res; el.onerror = () => rej(new Error('Cannot load ' + name)); });
+      el.play().catch(() => {}); w = el.videoWidth; h = el.videoHeight;
+    } else {
+      const img = new Image(); img.src = url;
+      try { await img.decode(); } catch { throw new Error('Cannot load ' + name); }
+      w = img.naturalWidth; h = img.naturalHeight; el = img;
+      const k = Math.min(1, MAX_DIM / Math.max(w, h));
+      if (k < 1) { el = await createImageBitmap(img, { resizeWidth: Math.round(w * k), resizeHeight: Math.round(h * k), resizeQuality: 'high' }); w = el.width; h = el.height; }
+    }
+  } catch (e) { URL.revokeObjectURL(url); throw e; }
+  if (media && isVideo) media.pause(); if (media?.close) media.close(); if (mediaURL) URL.revokeObjectURL(mediaURL);
+  media = el; mediaURL = url; isVideo = vid; mw = w; mh = h;
+  fs = Math.min(1, FOG_MAX / Math.max(mw, mh)); fog.width = Math.round(mw * fs); fog.height = Math.round(mh * fs);
+  $('hint').hidden = true; $('vid').hidden = !vid; $('play').textContent = 'Pause (Space)'; $('mute').textContent = 'Unmute';
+}
+async function applyState(st = {}) {
+  const v = st.view || {};
+  view.cx = v.nx != null ? v.nx * mw : v.cx ?? mw / 2; view.cy = v.ny != null ? v.ny * mh : v.cy ?? mh / 2;
+  view.zoom = v.zoom ?? 1; view.mrot = v.mrot ?? 0;
+  grid = st.grid?.on || false;
+  if (st.grid) { const g = st.grid, px = f => +(f * mw).toFixed(1);
+    $('gridS').value = g.f != null ? px(g.f) : g.size; $('gridX').value = g.fx != null ? px(g.fx) : g.x; $('gridY').value = g.fy != null ? px(g.fy) : g.y; }
+  fx = { ...FX0, ...(st.fx || {}) }; fogOn = st.fogOn ?? true; ann = st.ann ? JSON.parse(JSON.stringify(st.ann)) : []; annUndo = [];
+  fctx.globalCompositeOperation = 'source-over'; fctx.clearRect(0, 0, fog.width, fog.height);
+  if (st.fog) fctx.drawImage(await createImageBitmap(st.fog), 0, 0, fog.width, fog.height); else hideAll();
+  syncUI(); dirty = false;
+  if (v.mrot === undefined) { autoFit(); dirty = false; }
+}
+let openToken = 0;
+async function openMap(key, vIdx) {
+  const m = mapByKey.get(key); if (!m) return;
+  const v = vIdx != null ? m.variants[vIdx] : pickVariant(m);
+  const tok = ++openToken; await saveCurrent();
+  try {
+    status(`Loading ${m.disp}…`);
+    const blob = await v.get(), st = await getMapState(key);
+    if (tok !== openToken) return;
+    currentKey = null; await loadMedia(blob, v.name); if (tok !== openToken) return;
+    currentKey = key; currentVariant = v; await applyState(st);
+    camp.lastMap = key; putCampaign(camp); status(`${m.disp} – ${v.label}`);
+    collapsed.delete(m.chapter); renderList();
+    document.querySelector('#maps li.cur')?.scrollIntoView({ block: 'nearest' });
+  } catch (e) { status(e.message); }
+}
+let savePromise = null;
+async function saveCurrent() {
+  if (savePromise) await savePromise;
+  if (!currentKey || !camp || !media || !dirty) return;
+  savePromise = (async () => {
+    dirty = false; const key = currentKey;
+    try {
+      const blob = await new Promise(r => fog.toBlob(r, 'image/png'));
+      await putMapState(key, { fog: blob, view: { nx: view.cx / mw, ny: view.cy / mh, zoom: view.zoom, mrot: view.mrot }, fogOn, fx: { ...fx }, ann: JSON.parse(JSON.stringify(ann)),
+        grid: { on: grid, f: +$('gridS').value / mw, fx: +$('gridX').value / mw, fy: +$('gridY').value / mw }, saved: Date.now() });
+      if (!savedSet.has(key)) { savedSet.add(key); renderList(); }
+      status(`${mapByKey.get(key)?.disp || key} – saved ${new Date().toLocaleTimeString()}`);
+    } catch (e) { dirty = true; status('Save failed: ' + e.message); }
+  })();
+  try { await savePromise; } finally { savePromise = null; }
+}
+setInterval(() => { if (dirty && drag !== 'paint') saveCurrent(); }, 4000);
+document.addEventListener('visibilitychange', () => document.hidden && saveCurrent());
+function stepMap(d) {
+  if (!maps.length) return; const i = maps.findIndex(m => m.key === currentKey);
+  openMap(maps[(i + d + maps.length) % maps.length].key);
+}
+// ad-hoc single file (not saved)
+$('wrap').ondragover = e => e.preventDefault();
+$('wrap').ondrop = async e => {
+  e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return;
+  await saveCurrent(); currentKey = null; currentVariant = null;
+  try { await loadMedia(f, f.name); await applyState(); status(f.name + ' (not saved – not in campaign folder)'); } catch (er) { status(er.message); }
+  renderList();
+};
+
+// ================= fog =================
+function hideAll() { fctx.globalCompositeOperation = 'source-over'; fctx.fillStyle = '#000'; fctx.fillRect(0, 0, fog.width, fog.height); dirty = true; }
+function revealAll() { fctx.clearRect(0, 0, fog.width, fog.height); dirty = true; }
+let shape = localStorage.getItem('tablemap.shape') || 'round', cellN = 1, lastPaint = null;
+const brushR = () => (+$('brush').value * devicePixelRatio) / dm.s;           // brush radius in map px
+function cellRect(mx, my) {                                                     // grid square(s) under a map point
+  const sz = +$('gridS').value, ox = +$('gridX').value, oy = +$('gridY').value, h = Math.floor((cellN - 1) / 2);
+  const i = Math.floor((mx - ox) / sz) - h, j = Math.floor((my - oy) / sz) - h;
+  return [ox + i * sz, oy + j * sz, cellN * sz, cellN * sz];
+}
+function stamp(mx, my) {
+  const reveal = tool === 'reveal';
+  if (shape === 'round') {
+    const r = brushR() * fs, x = mx * fs, y = my * fs, g = fctx.createRadialGradient(x, y, r * .6, x, y, r);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    fctx.globalCompositeOperation = reveal ? 'destination-out' : 'source-over';
+    fctx.fillStyle = g; fctx.beginPath(); fctx.arc(x, y, r, 0, 7); fctx.fill();
+  } else {
+    let [x, y, w, h] = shape === 'cell' ? cellRect(mx, my) : [mx - brushR(), my - brushR(), brushR() * 2, brushR() * 2];
+    const x0 = Math.floor(x * fs), y0 = Math.floor(y * fs), x1 = Math.ceil((x + w) * fs), y1 = Math.ceil((y + h) * fs);
+    fctx.globalCompositeOperation = 'source-over';
+    if (reveal) fctx.clearRect(x0, y0, x1 - x0, y1 - y0); else { fctx.fillStyle = '#000'; fctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
+  }
+  dirty = true;
+}
+function paint(mx, my) {                                // stamps along the path so fast strokes leave no gaps
+  const stepLen = shape === 'cell' ? +$('gridS').value * cellN / 2 : brushR() / 2;
+  if (lastPaint) {
+    const dx = mx - lastPaint[0], dy = my - lastPaint[1], n = Math.min(500, Math.floor(Math.hypot(dx, dy) / Math.max(1, stepLen)));
+    for (let i = 1; i <= n; i++) stamp(lastPaint[0] + dx * i / (n + 1), lastPaint[1] + dy * i / (n + 1));
+  }
+  stamp(mx, my); lastPaint = [mx, my];
+}
+function setShape(sh) {
+  shape = sh; localStorage.setItem('tablemap.shape', sh);
+  $('shRound').classList.toggle('on', sh === 'round'); $('shSquare').classList.toggle('on', sh === 'square'); $('shCell').classList.toggle('on', sh === 'cell');
+  showBrush();
+}
+function showBrush() { $('brushV').textContent = shape === 'cell' ? cellN + '×' + cellN : $('brush').value; }
+function resizeBrush(up) {
+  if (shape === 'cell') cellN = Math.min(9, Math.max(1, cellN + (up ? 1 : -1)));
+  else { const b = $('brush'); b.value = Math.round(Math.min(+b.max, Math.max(+b.min, +b.value * (up ? 1.2 : 1 / 1.2)))); }
+  showBrush();
+}
+
+// ================= grid: squares-across + automatic detection of a printed grid =================
+function setGrid(size, ox, oy) {
+  $('gridS').value = +size.toFixed(2); $('gridX').value = +ox.toFixed(1); $('gridY').value = +oy.toFixed(1); dirty = true; syncUI();
+}
+async function detectGrid() {
+  if (!media) return null;
+  const k = Math.min(1, 3000 / Math.max(mw, mh)), w = Math.round(mw * k), h = Math.round(mh * k);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  const lum = src => { g.clearRect(0, 0, w, h); g.drawImage(src, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) L[i] = d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11; return L; };
+  const A = lum(media), col = new Float32Array(w), row = new Float32Array(h);
+  // best case: the pack also has the same map with/without a printed grid → their difference is the grid alone
+  const m = mapByKey.get(currentKey); let other = null, method = 'image';
+  if (m && currentVariant?.grid) {
+    const want = currentVariant.grid === 'Grid' ? 'Gridless' : 'Grid';
+    other = m.variants.find(v => v.grid === want && v.tod === currentVariant.tod) || m.variants.find(v => v.grid === want);
+  }
+  if (other) try {
+    status('Detecting grid (comparing grid and gridless versions)…');
+    const bm = await createImageBitmap(await other.get(), { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' });
+    const B = lum(bm); bm.close?.();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = Math.abs(A[y * w + x] - B[y * w + x]); col[x] += v; row[y] += v; }
+    method = 'diff';
+  } catch { other = null; }
+  if (method === 'image') {
+    for (let y = 1; y < h; y += 2) for (let x = 1; x < w; x++) col[x] += Math.abs(A[y * w + x] - A[y * w + x - 1]);
+    for (let y = 1; y < h; y++) for (let x = 1; x < w; x += 2) row[y] += Math.abs(A[y * w + x] - A[(y - 1) * w + x]);
+  }
+  const detrend = p => { const n = p.length, out = new Float32Array(n), win = 15, cs = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) cs[i + 1] = cs[i] + p[i];
+    for (let i = 0; i < n; i++) { const a = Math.max(0, i - win), b = Math.min(n, i + win + 1); out[i] = Math.max(0, p[i] - (cs[b] - cs[a]) / (b - a)); }
+    return out; };
+  const at = (p, x) => { const i = Math.floor(x), f = x - i; return i < 0 || i + 1 >= p.length ? 0 : p[i] * (1 - f) + p[i + 1] * f; };
+  const comb = (p, P) => { let best = 0, bph = 0;            // how strongly lines repeat every P px (best phase)
+    for (let ph = 0; ph < P; ph += .5) { let sum = 0, n = 0; for (let x = ph; x < p.length - 1; x += P) { sum += at(p, x); n++; } if (n && sum / n > best) { best = sum / n; bph = ph; } }
+    return [best, bph]; };
+  const refine = (p, P0, span, stepP) => { let r = [0, 0, P0]; for (let P = P0 - span; P <= P0 + span; P += stepP) { const [sc, ph] = comb(p, P); if (sc > r[0]) r = [sc, ph, P]; } return r; };
+  const analyse = p => {
+    p = detrend(p); let mean = 0; for (const v of p) mean += v; mean /= p.length || 1; if (!mean) return null;
+    let best = [0, 0, 0];
+    for (let P = 12; P <= Math.min(450, p.length / 3); P += .25) { const [sc, ph] = comb(p, P); if (sc > best[0]) best = [sc, ph, P]; }
+    if (!best[2]) return null;
+    best = refine(p, best[2], .3, .01);
+    for (const d of [8, 6, 5, 4, 3, 2]) {                   // a grid also matches 2×, 3×… its size: prefer the smallest square that still fits well
+      if (best[2] / d < 10) continue;
+      const r = refine(p, best[2] / d, .25, .01);
+      if (r[0] >= (method === 'diff' ? .6 : .75) * best[0]) { best = r; break; }
+    }
+    return { P: best[2], ph: best[1], q: best[0] / mean };
+  };
+  const ax = analyse(col), ay = analyse(row);
+  if (!ax && !ay) return null;
+  let P;
+  if (ax && ay && Math.abs(ax.P - ay.P) / ax.P < .03) P = (ax.P * ax.q + ay.P * ay.q) / (ax.q + ay.q);
+  else P = (!ay || (ax && ax.q >= ay.q)) ? ax.P : ay.P;
+  return { size: P / k, ox: ((ax?.ph ?? 0) % P) / k, oy: ((ay?.ph ?? 0) % P) / k, q: Math.max(ax?.q || 0, ay?.q || 0), method };
+}
+// ================= drawing layer: pen, arrows, text, tokens (stored per map, coordinates as fractions of map width) =================
+const DRAW_TOOLS = ['pen', 'arrow', 'text', 'token', 'move', 'erase'];
+const ANN_COLORS = ['#e33', '#f90', '#fd3', '#5c5', '#3af', '#a6f', '#fff', '#111'];
+let ann = [], annUndo = [], annColor = '#e33', annOnTV = true, annDrag = null;
+const unit = () => {                                   // one grid square in map px, or a sensible default
+  const g = +$('gridS').value; return g >= mw / 250 && g <= mw / 6 ? g : mw / 40; };
+const N = v => v / mw;                                 // map px -> normalized
+function annPush() { annUndo.push(JSON.stringify(ann)); if (annUndo.length > 60) annUndo.shift(); dirty = true; }
+function annUndoLast() { if (!annUndo.length) return; ann = JSON.parse(annUndo.pop()); dirty = true; }
+function drawAnn(g, s, ang = 0) {                     // ang: screen rotation, text is counter-rotated to stay upright                               // g is in normalized space (scaled by mw); s = screen px per normalized unit
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const a of ann) {
+    if (a.t === 'pen' || a.t === 'arrow') {
+      const pts = a.t === 'pen' ? a.pts : [...a.a, ...a.b];
+      g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = a.w * 1.6; strokePts(g, pts);   // dark outline so lines read on any map
+      g.strokeStyle = a.c; g.lineWidth = a.w; strokePts(g, pts);
+      if (a.t === 'arrow') {
+        const [x1, y1] = a.a, [x2, y2] = a.b, ang = Math.atan2(y2 - y1, x2 - x1), hl = a.w * 4;
+        g.fillStyle = a.c; g.beginPath(); g.moveTo(x2 + Math.cos(ang) * a.w, y2 + Math.sin(ang) * a.w);
+        g.lineTo(x2 - hl * Math.cos(ang - .45), y2 - hl * Math.sin(ang - .45)); g.lineTo(x2 - hl * Math.cos(ang + .45), y2 - hl * Math.sin(ang + .45));
+        g.closePath(); g.fill(); g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = a.w * .3; g.stroke();
+      }
+    } else if (a.t === 'text') {
+      g.save(); g.translate(a.x, a.y); g.rotate(-ang);
+      g.font = `bold ${a.s}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = a.s * .1; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(a.text, 0, 0); g.fillStyle = a.c; g.fillText(a.text, 0, 0); g.restore();
+    } else if (a.t === 'token') {
+      g.globalAlpha = a.dead ? .45 : 1;
+      g.beginPath(); g.arc(a.x, a.y, a.r, 0, 7); g.fillStyle = a.c; g.fill();
+      g.lineWidth = a.r * .14; g.strokeStyle = 'rgba(0,0,0,.75)'; g.stroke();
+      g.beginPath(); g.arc(a.x, a.y, a.r * .86, 0, 7); g.lineWidth = a.r * .06; g.strokeStyle = 'rgba(255,255,255,.6)'; g.stroke();
+      if (a.label) {
+        const fsz = a.r * (a.label.length > 2 ? .75 : 1.05);
+        g.font = `bold ${fsz}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = ['#fff', '#fd3', '#5c5'].includes(a.c) ? '#111' : '#fff';
+        g.save(); g.translate(a.x, a.y); g.rotate(-ang); g.fillText(a.label, 0, a.r * .05); g.restore();
+      }
+      g.globalAlpha = 1;
+      if (a.dead) { g.strokeStyle = '#111'; g.lineWidth = a.r * .2; g.beginPath(); g.moveTo(a.x - a.r * .7, a.y - a.r * .7); g.lineTo(a.x + a.r * .7, a.y + a.r * .7); g.moveTo(a.x + a.r * .7, a.y - a.r * .7); g.lineTo(a.x - a.r * .7, a.y + a.r * .7); g.stroke(); }
+    }
+  }
+  g.textAlign = 'start'; g.textBaseline = 'alphabetic';
+}
+function strokePts(g, p) { g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); if (p.length === 2) g.lineTo(p[0] + 1e-6, p[1]); g.stroke(); }
+const segDist = (px, py, x1, y1, x2, y2) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l)) : 0; return Math.hypot(px - x1 - t * dx, py - y1 - t * dy); };
+function annHit(x, y) {                                // topmost annotation under a normalized point
+  const tol = 6 * devicePixelRatio / dm.s / mw, ttol = 2 * devicePixelRatio / dm.s / mw;
+  for (let i = ann.length - 1; i >= 0; i--) {
+    const a = ann[i];
+    if (a.t === 'token' && Math.hypot(x - a.x, y - a.y) <= a.r + ttol) return i;
+    if (a.t === 'text') { measureCtx.font = `bold ${a.s}px system-ui`; const w = measureCtx.measureText(a.text).width / 2;
+      const dx = x - a.x, dy = y - a.y, lx = Math.cos(dm.r) * dx - Math.sin(dm.r) * dy, ly = Math.sin(dm.r) * dx + Math.cos(dm.r) * dy;   // into the text's upright frame
+      if (Math.abs(lx) <= w + tol && Math.abs(ly) <= a.s * .6 + tol) return i; }
+    if (a.t === 'pen' || a.t === 'arrow') { const p = a.t === 'pen' ? a.pts : [...a.a, ...a.b];
+      if (p.length === 2 && Math.hypot(x - p[0], y - p[1]) <= a.w + tol) return i;
+      for (let j = 2; j < p.length; j += 2) if (segDist(x, y, p[j - 2], p[j - 1], p[j], p[j + 1]) <= a.w / 2 + tol) return i; }
+  }
+  return -1;
+}
+const measureCtx = document.createElement('canvas').getContext('2d');
+function annMoveBy(a, dx, dy) {
+  if (a.t === 'pen') for (let i = 0; i < a.pts.length; i += 2) { a.pts[i] += dx; a.pts[i + 1] += dy; }
+  else if (a.t === 'arrow') { a.a[0] += dx; a.a[1] += dy; a.b[0] += dx; a.b[1] += dy; }
+  else { a.x += dx; a.y += dy; }
+}
+function nextTokenLabel() {
+  const pre = $('tokPrefix').value.trim(), used = new Set(ann.filter(a => a.t === 'token').map(a => a.label));
+  for (let n = 1; ; n++) if (!used.has(pre + n)) return pre + n;
+}
+function annDown(p, e) {
+  const x = N(p[0]), y = N(p[1]), w = N(unit()) * .06 * +$('annW').value;
+  if (tool === 'pen') { annPush(); const a = { t: 'pen', c: annColor, w, pts: [x, y] }; ann.push(a); annDrag = { a }; }
+  else if (tool === 'arrow') { annPush(); const a = { t: 'arrow', c: annColor, w, a: [x, y], b: [x, y] }; ann.push(a); annDrag = { a, arrow: true }; }
+  else if (tool === 'text') {
+    const i = annHit(x, y);
+    if (i >= 0 && ann[i].t === 'text') { const t = prompt('Edit text (empty = delete):', ann[i].text); if (t === null) return; annPush(); if (t.trim()) ann[i].text = t; else ann.splice(i, 1); return; }
+    const t = prompt('Text:'); if (!t?.trim()) return;
+    annPush(); ann.push({ t: 'text', c: annColor, s: N(unit()) * .25 * +$('annW').value, x, y, text: t.trim() });
+  }
+  else if (tool === 'token') {
+    const i = annHit(x, y);
+    if (i >= 0 && ann[i].t === 'token') { annDrag = { i, last: [x, y], pushed: false, moved: false, token: true }; return; }   // drag an existing token
+    annPush(); ann.push({ t: 'token', c: annColor, r: N(unit()) * .45 * +$('tokSize').value, x, y, label: nextTokenLabel() });
+  }
+  else if (tool === 'move') { const i = annHit(x, y); if (i >= 0) annDrag = { i, last: [x, y], pushed: false, moved: false }; }
+  else if (tool === 'erase') { const i = annHit(x, y); if (i >= 0) { annPush(); ann.splice(i, 1); } annDrag = { erase: true }; }
+}
+function annMove(p) {
+  if (!annDrag) return; const x = N(p[0]), y = N(p[1]);
+  if (annDrag.erase) { const i = annHit(x, y); if (i >= 0) { annPush(); ann.splice(i, 1); } return; }
+  if (annDrag.arrow) { annDrag.a.b = [x, y]; dirty = true; return; }
+  if (annDrag.a) { const pts = annDrag.a.pts, minD = 2 * devicePixelRatio / dm.s / mw;
+    if (Math.hypot(x - pts.at(-2), y - pts.at(-1)) > minD) { pts.push(x, y); dirty = true; } return; }
+  if (annDrag.i != null) {
+    if (!annDrag.pushed) { annPush(); annDrag.pushed = true; }
+    annMoveBy(ann[annDrag.i], x - annDrag.last[0], y - annDrag.last[1]); annDrag.last = [x, y]; annDrag.moved = true; dirty = true;
+  }
+}
+function annUp() {
+  if (annDrag?.arrow) { const a = annDrag.a; if (Math.hypot(a.b[0] - a.a[0], a.b[1] - a.a[1]) * mw * dm.s < 6) { ann.pop(); annUndo.pop(); } }
+  annDrag = null;
+}
+function annDblClick(p) {                              // double-click a token: mark defeated / alive
+  const i = annHit(N(p[0]), N(p[1])); if (i < 0) return;
+  const a = ann[i];
+  if (a.t === 'token') { annPush(); a.dead = !a.dead; }
+  else if (a.t === 'text') { const t = prompt('Edit text (empty = delete):', a.text); if (t === null) return; annPush(); if (t.trim()) a.text = t; else ann.splice(i, 1); }
+}
+function setColor(c) { annColor = c; document.querySelectorAll('#annColors button').forEach(b => b.classList.toggle('on', b.dataset.c === c)); }
+for (const c of ANN_COLORS) { const b = document.createElement('button'); b.dataset.c = c; b.className = 'sw'; b.style.background = c; b.onclick = () => setColor(c); $('annColors').appendChild(b); }
+setColor(annColor);
+function toggleAnnTV() { annOnTV = !annOnTV; $('annTV').classList.toggle('on', annOnTV); }
+$('annTV').onclick = toggleAnnTV; $('annUndo').onclick = annUndoLast;
+$('annClearDraw').onclick = () => { if (!ann.some(a => a.t !== 'token')) return; annPush(); ann = ann.filter(a => a.t === 'token'); };
+$('annClearTok').onclick = () => { if (!ann.some(a => a.t === 'token')) return; if (!confirm('Remove all tokens on this map?')) return; annPush(); ann = ann.filter(a => a.t !== 'token'); };
+for (const t of DRAW_TOOLS) $('d_' + t).onclick = () => setTool(t);
+c.ondblclick = e => { if (media && (tool === 'move' || tool === 'token' || tool === 'text')) annDblClick(toMap(e)); };
+
+// ================= rendering =================
+function pParams(W, H, zoom = view.zoom) {
+  const rot = (view.rot + view.mrot) % 360, side = rot % 180 !== 0, s = Math.min((side ? H : W) / mw, (side ? W : H) / mh) * zoom;
+  return { r: rot * Math.PI / 180, s, side };
+}
+const tvSize = () => pc ? [pc.width, pc.height] : [1920, 1080];   // assume 16:9 until the player window is open
+function fitScale(mrot) {   // how big the whole map gets on the TV at a given map rotation
+  const [W, H] = tvSize(), side = (view.rot + mrot) % 180 !== 0;
+  return Math.min((side ? H : W) / mw, (side ? W : H) / mh);
+}
+function autoFit() {
+  if (!media) return;
+  const alt = (view.mrot + 90) % 360;
+  if (fitScale(alt) > fitScale(view.mrot) * 1.001) view.mrot = alt;
+  Object.assign(view, { zoom: 1, cx: mw / 2, cy: mh / 2 }); dirty = true; syncUI();
+}
+function fillTV() {
+  if (!media) return;
+  const [W, H] = tvSize(), side = (view.rot + view.mrot) % 180 !== 0, sw = side ? H : W, sh = side ? W : H;
+  Object.assign(view, { zoom: Math.max(sw / mw, sh / mh) / Math.min(sw / mw, sh / mh), cx: mw / 2, cy: mh / 2 }); dirty = true;
+}
+function rotateMap(d) { if (!media) return; view.mrot = (view.mrot + d + 360) % 360; Object.assign(view, { zoom: 1, cx: mw / 2, cy: mh / 2 }); dirty = true; syncUI(); }
+function screenToMapP(x, y, W, H) {
+  const { r, s } = pParams(W, H), dx = (x - W / 2) / s, dy = (y - H / 2) / s;
+  return [Math.cos(-r) * dx - Math.sin(-r) * dy + view.cx, Math.sin(-r) * dx + Math.cos(-r) * dy + view.cy];
+}
+function mapXform(g, W, H, player) {
+  if (player) { const { r, s } = pParams(W, H); g.translate(W / 2, H / 2); g.rotate(r); g.scale(s, s); g.translate(-view.cx, -view.cy); return s; }
+  g.translate(dm.W / 2, dm.H / 2); g.rotate(dm.r); g.scale(dm.s, dm.s); g.translate(-mw / 2, -mh / 2); return dm.s;
+}
+function fxFrame(g, W, H, player, fn) {
+  g.save();
+  if (player) { const { r, side } = pParams(W, H), w = side ? H : W, h = side ? W : H; g.translate(W / 2, H / 2); g.rotate(r); fn(g, -w / 2, -h / 2, w, h); }
+  else { const w = mw * dm.s, h = mh * dm.s; g.translate(dm.W / 2, dm.H / 2); g.rotate(dm.r); fn(g, -w / 2, -h / 2, w, h); }
+  g.restore();
+}
+function drawGrid(g, scale) {
+  const sz = +$('gridS').value; if (sz < 5) return;
+  const ox = (+$('gridX').value % sz + sz) % sz, oy = (+$('gridY').value % sz + sz) % sz;
+  g.beginPath();
+  for (let x = ox; x <= mw; x += sz) { g.moveTo(x, 0); g.lineTo(x, mh); }
+  for (let y = oy; y <= mh; y += sz) { g.moveTo(0, y); g.lineTo(mw, y); }
+  g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 1.5 / scale; g.stroke();
+}
+function draw(g, W, H, player) {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  if (!media || (player && blackout)) return;
+  if (!player) { const side = view.mrot % 180 !== 0; dm = { W, H, r: view.mrot * Math.PI / 180, s: Math.min(W / (side ? mh : mw), H / (side ? mw : mh)) * .96 }; }
+  g.save(); const scale = mapXform(g, W, H, player); g.drawImage(media, 0, 0, mw, mh); if (grid) drawGrid(g, scale);
+  if (ann.length && (!player || annOnTV)) { g.save(); g.scale(mw, mw); drawAnn(g, scale * mw, (player ? view.rot + view.mrot : view.mrot) * Math.PI / 180); g.restore(); }
+  g.restore();
+  fxFrame(g, W, H, player, renderFx);
+  if (fogOn) { g.save(); mapXform(g, W, H, player); g.globalAlpha = player ? 1 : .6; g.drawImage(fog, 0, 0, mw, mh); g.restore(); }
+  fxFrame(g, W, H, player, renderOverlay);
+  if (player) return;
+  g.save(); mapXform(g, W, H, false);
+  if (pc) {
+    const pts = [[0, 0], [pc.width, 0], [pc.width, pc.height], [0, pc.height]].map(([x, y]) => screenToMapP(x, y, pc.width, pc.height));
+    g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+    g.strokeStyle = '#fc3'; g.lineWidth = 2 / scale; g.stroke();
+    const [tx, ty] = screenToMapP(pc.width / 2, pc.height - 1, pc.width, pc.height);
+    g.fillStyle = '#fc3'; g.beginPath(); g.arc(tx, ty, 6 / scale, 0, 7); g.fill();
+  }
+  if (drag?.frame) {                                  // shift-drag: area the TV will show
+    const [a, b] = [drag.p, drag.cur || drag.p];
+    g.setLineDash([8 / scale, 6 / scale]); g.strokeStyle = '#fc3'; g.lineWidth = 2 / scale;
+    g.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])); g.setLineDash([]);
+  }
+  if (shape === 'cell' && !grid && (tool === 'reveal' || tool === 'hide')) { g.globalAlpha = .5; drawGrid(g, scale); g.globalAlpha = 1; }
+  if (mouse && (tool === 'reveal' || tool === 'hide') && !drag?.frame && !(drag && drag !== 'paint')) {
+    const col = tool === 'reveal' ? '#8c4' : '#e44'; g.strokeStyle = col; g.lineWidth = 1.5 / scale; g.beginPath();
+    if (shape === 'round') g.arc(mouse[0], mouse[1], brushR(), 0, 7);
+    else if (shape === 'square') g.rect(mouse[0] - brushR(), mouse[1] - brushR(), brushR() * 2, brushR() * 2);
+    else { const r = cellRect(...mouse); g.rect(...r); g.fillStyle = tool === 'reveal' ? 'rgba(136,204,68,.25)' : 'rgba(228,68,68,.25)'; g.fillRect(...r); }
+    g.stroke();
+  }
+  g.restore();
+  g.fillStyle = 'rgba(255,255,255,.45)'; g.font = `${11 * devicePixelRatio}px system-ui`;
+  g.fillText('Yellow box = TV · Wheel: zoom at cursor · Right-drag: move box · Shift+click: center here · Shift+drag: show this area · Brush: , . or Alt+wheel = size, S = shape · Draw: 4–9, Ctrl+Z undo, Del deletes item under cursor', 8 * devicePixelRatio, H - 8 * devicePixelRatio);
+  if (blackout) { g.fillStyle = '#d44'; g.font = `bold ${20 * devicePixelRatio}px system-ui`; g.fillText('TV BLACKED OUT', 12 * devicePixelRatio, 30 * devicePixelRatio); }
+}
+function fit(cv, dpr) {
+  const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+}
+function dmLoop() { step(performance.now()); fit(c, devicePixelRatio); draw(ctx, c.width, c.height, false); requestAnimationFrame(dmLoop); }
+function playerLoop() {   // runs on the TV window's own rAF so it keeps going if the DM window is covered
+  if (!pw || pw.closed) { pw = pc = null; return; }
+  step(performance.now()); fit(pc, pw.devicePixelRatio); draw(pctx, pc.width, pc.height, true); pw.requestAnimationFrame(playerLoop);
+}
+
+// ================= player window =================
+$('openP').onclick = () => {
+  pw = window.open('', 'tablemap-player', 'width=960,height=540');
+  const d = pw.document; d.title = 'Table Map – Player';
+  d.body.innerHTML = ''; d.body.style.cssText = 'margin:0;background:#000;overflow:hidden;cursor:none';
+  pc = d.createElement('canvas'); pc.style.cssText = 'width:100vw;height:100vh;display:block';
+  d.body.appendChild(pc); pctx = pc.getContext('2d');
+  d.ondblclick = () => d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen();
+  pw.requestAnimationFrame(playerLoop);
+};
+window.addEventListener('beforeunload', () => { saveCurrent(); if (pw && !pw.closed) pw.close(); });
+
+// ================= input =================
+const toMap = e => {
+  const b = c.getBoundingClientRect(), d = devicePixelRatio;
+  const x = ((e.clientX - b.left) * d - dm.W / 2) / dm.s, y = ((e.clientY - b.top) * d - dm.H / 2) / dm.s, co = Math.cos(-dm.r), si = Math.sin(-dm.r);
+  return [co * x - si * y + mw / 2, si * x + co * y + mh / 2];
+};
+c.oncontextmenu = e => e.preventDefault();
+c.onpointerdown = e => {
+  document.activeElement?.blur?.();                  // so hotkeys work again after typing in a sidebar field
+  if (!media) return; c.setPointerCapture(e.pointerId); const p = toMap(e);
+  if (e.button === 0 && e.shiftKey) drag = { frame: true, p };
+  else if (e.button === 2 || tool === 'pan') drag = { p, cx: view.cx, cy: view.cy, moved: false };
+  else if (DRAW_TOOLS.includes(tool)) { drag = 'ann'; annDown(p, e); }
+  else { drag = 'paint'; lastPaint = null; paint(...p); }
+};
+c.onpointermove = e => {
+  if (!media) return; mouse = toMap(e);
+  if (drag === 'paint') paint(...mouse);
+  else if (drag === 'ann') annMove(mouse);
+  else if (drag?.frame) drag.cur = mouse;
+  else if (drag) { view.cx = drag.cx + mouse[0] - drag.p[0]; view.cy = drag.cy + mouse[1] - drag.p[1]; drag.moved = true; dirty = true; }
+};
+c.onpointerup = e => {
+  lastPaint = null; if (drag === 'ann') annUp();
+  if (drag?.frame) {
+    const a = drag.p, b = drag.cur || a, sz = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+    if (sz * dm.s < 10) centerOn(a[0], a[1]);          // shift+click: center TV view here
+    else frameArea(a, b);                               // shift+drag: TV shows exactly this area
+  } else if (drag && drag !== 'paint' && drag !== 'ann' && !drag.moved && tool === 'pan' && e.button === 0) centerOn(...drag.p);
+  drag = null;
+};
+c.onpointerleave = () => mouse = null;
+c.onwheel = e => { e.preventDefault(); if (e.altKey) return resizeBrush(e.deltaY < 0); if (media) zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, toMap(e)); };
+
+function zoom(f, at) {                                  // at = map point that stays put on the TV (zoom toward cursor)
+  const z = Math.min(20, Math.max(.2, view.zoom * f)), k = view.zoom / z;
+  if (at) { view.cx = at[0] + (view.cx - at[0]) * k; view.cy = at[1] + (view.cy - at[1]) * k; }
+  view.zoom = z; dirty = true;
+}
+function centerOn(x, y) { view.cx = x; view.cy = y; dirty = true; }
+function frameArea(a, b) {
+  const rw = Math.abs(a[0] - b[0]), rh = Math.abs(a[1] - b[1]); if (!rw || !rh) return;
+  const [W, H] = tvSize(), side = (view.rot + view.mrot) % 180 !== 0, sw = side ? H : W, sh = side ? W : H;
+  view.zoom = Math.min(20, Math.max(.2, Math.min(sw / rw, sh / rh) / Math.min(sw / mw, sh / mh)));
+  centerOn((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+}
+function setTool(t) { tool = t; for (const [id, v] of [['tReveal', 'reveal'], ['tHide', 'hide'], ['tPan', 'pan'], ...DRAW_TOOLS.map(d => ['d_' + d, d])]) $(id).classList.toggle('on', v === t);
+  c.style.cursor = DRAW_TOOLS.includes(t) ? (t === 'move' ? 'move' : 'crosshair') : 'none'; }
+function rotate() { view.rot = (view.rot + 90) % 360; syncUI(); if (camp) { camp.rot = view.rot; putCampaign(camp); } }
+function toggleFog() { fogOn = !fogOn; dirty = true; syncUI(); }
+function toggleGrid() { grid = !grid; dirty = true; syncUI(); }
+function toggleBlack() { blackout = !blackout; syncUI(); }
+function togglePlay() { if (!isVideo) return; media.paused ? media.play() : media.pause(); $('play').textContent = media.paused ? 'Play (Space)' : 'Pause (Space)'; }
+function syncUI() {
+  $('fogT').classList.toggle('on', fogOn); $('gridT').classList.toggle('on', grid); $('blackT').classList.toggle('on', blackout);
+  $('rot').textContent = view.rot + '° (R)'; $('mrotR').title = `Rotate map right (E) – now ${view.mrot}°`;
+  for (const [k] of [...WEATHER, ['wind']]) { $('fx_' + k).value = fx[k]; $('fxv_' + k).textContent = fx[k]; }
+  $('mood').value = fx.mood; $('moodI').value = fx.moodI; $('moodIv').textContent = fx.moodI;
+  syncCols();
+}
+for (const id of ['gridS', 'gridX', 'gridY']) $(id).oninput = () => { dirty = true; syncCols(); };
+function syncCols() { const sz = +$('gridS').value; $('gridCols').value = media && sz > 0 ? +(mw / sz).toFixed(1) : ''; }
+$('gridCols').oninput = e => { const n = +e.target.value; if (media && n >= 1) { $('gridS').value = +(mw / n).toFixed(2); $('gridX').value = 0; $('gridY').value = 0; dirty = true; } };
+$('gridDetect').onclick = async () => {
+  const r = await detectGrid();
+  const cols = r ? mw / r.size : 0;
+  if (!r || r.q < (r.method === 'diff' ? 3 : 1.6) || cols < 8 || cols > 250) return status('No clear grid found – enter the number of squares across instead');
+  setGrid(r.size, r.ox, r.oy); if (!grid) toggleGrid(); syncCols();
+  status(`Grid found${r.method === 'diff' ? '' : ' (best guess – check it)'}: ${(mw / r.size).toFixed(1)} × ${(mh / r.size).toFixed(1)} squares`);
+};
+$('shRound').onclick = () => setShape('round'); $('shSquare').onclick = () => setShape('square'); $('shCell').onclick = () => setShape('cell');
+$('brush').oninput = showBrush;
+$('tReveal').onclick = () => setTool('reveal'); $('tHide').onclick = () => setTool('hide'); $('tPan').onclick = () => setTool('pan');
+$('revealAll').onclick = revealAll; $('hideAll').onclick = hideAll; $('fogT').onclick = toggleFog; $('blackT').onclick = toggleBlack;
+$('rot').onclick = rotate; $('mrotL').onclick = () => rotateMap(-90); $('mrotR').onclick = () => rotateMap(90);
+$('autoFit').onclick = autoFit; $('fillB').onclick = fillTV; $('zIn').onclick = () => zoom(1.2); $('zOut').onclick = () => zoom(1 / 1.2);
+$('zFit').onclick = () => { Object.assign(view, { zoom: 1, cx: mw / 2, cy: mh / 2 }); dirty = true; };
+$('gridT').onclick = toggleGrid; $('play').onclick = togglePlay;
+$('mute').onclick = () => { if (!isVideo) return; media.muted = !media.muted; $('mute').textContent = media.muted ? 'Unmute' : 'Mute'; };
+
+document.onkeydown = e => {
+  if (['INPUT', 'SELECT'].includes(e.target.tagName) && e.target.type !== 'range') return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { annUndoLast(); e.preventDefault(); return; }
+  const st = 40 / (dm.s || 1) * devicePixelRatio, co = Math.cos(-dm.r), si = Math.sin(-dm.r);
+  const pan = (x, y) => { view.cx += co * x - si * y; view.cy += si * x + co * y; dirty = true; };
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const annW = d => { const r = $('annW'); r.value = Math.min(10, Math.max(1, +r.value + d)); };
+  const drawing = ['pen', 'arrow', 'text'].includes(tool);
+  const act = { '1': () => setTool('reveal'), '2': () => setTool('hide'), '3': () => setTool('pan'),
+    '4': () => setTool('pen'), '5': () => setTool('arrow'), '6': () => setTool('text'), '7': () => setTool('token'), '8': () => setTool('move'), '9': () => setTool('erase'), d: toggleAnnTV,
+    Delete: () => { if (mouse) { const i = annHit(N(mouse[0]), N(mouse[1])); if (i >= 0) { annPush(); ann.splice(i, 1); } } },
+    n: () => setPref('prefTod', (camp?.prefTod || 'Day') === 'Day' ? 'Night' : 'Day'), r: rotate, q: () => rotateMap(-90), e: () => rotateMap(90), a: autoFit, f: toggleFog, g: toggleGrid, b: toggleBlack, ' ': togglePlay, '+': () => zoom(1.1), '-': () => zoom(1 / 1.1),
+    ArrowLeft: () => pan(-st, 0), ArrowRight: () => pan(st, 0), ArrowUp: () => pan(0, -st), ArrowDown: () => pan(0, st),
+    PageDown: () => stepMap(1), PageUp: () => stepMap(-1),
+    '[': () => drawing ? annW(-1) : resizeBrush(false), ']': () => drawing ? annW(1) : resizeBrush(true), ',': () => drawing ? annW(-1) : resizeBrush(false), '.': () => drawing ? annW(1) : resizeBrush(true), s: () => setShape({ round: 'square', square: 'cell', cell: 'round' }[shape]) }[k];
+  if (act) { act(); e.preventDefault(); }
+};
+
+syncUI(); syncPrefs(); setShape(shape); dmLoop();
+dbReady.then(() => refreshCampaigns()).catch(e => status('Storage unavailable: ' + e.message));
+</script>
+</body></html>
